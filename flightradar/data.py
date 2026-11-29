@@ -16,6 +16,7 @@ Each aircraft is a dict with keys like:
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import math
@@ -38,6 +39,9 @@ SOURCES = {
 }
 
 ROUTE_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
+# fallback route source, used when adsbdb has no route or a stale one
+HEXDB_ROUTE_URL = "https://hexdb.io/api/v1/route/icao/{callsign}"
+HEXDB_AIRPORT_URL = "https://hexdb.io/api/v1/airport/icao/{icao}"
 USER_AGENT = "pi-eink-flightradar/0.1 (hobby project)"
 
 TRAIL_SECONDS = 300        # how much of each plane's recent path to remember
@@ -252,7 +256,9 @@ class FlightFetcher:
         self.session = requests.Session()
         self.session.headers["User-Agent"] = USER_AGENT
         self._route_cache: dict[str, tuple[Route | None, float]] = {}
-        self._rejected: set[str] = set()   # callsigns already logged as implausible
+        self._rejected: set[str] = set()   # (source, callsign) already logged as implausible
+        self._fallback_cache: dict[str, tuple[Route | None, float]] = {}
+        self._airports: dict[str, tuple[str, str, tuple[float, float] | None] | None] = {}
         self._history: dict[str, deque] = {}   # hex -> deque[(time, lat, lon)]
 
     def fetch(self) -> Snapshot:
@@ -319,37 +325,49 @@ class FlightFetcher:
     # Route lookup: callsign -> origin/destination airports + cities. Cached, because routes rarely change
     # and we only want to make a handful of extra requests per refresh.
     def _add_routes(self, aircraft: list[Aircraft]) -> None:
-        now = time.time()
         for ac in aircraft:
-            cs = ac.callsign
-            if not cs:
-                continue
-            cached = self._route_cache.get(cs)
-            if cached and cached[1] > now:
-                route = cached[0]
-            else:
-                route, ttl = self._lookup_route(cs)
-                self._route_cache[cs] = (route, now + ttl)
-            ac.route = self._checked(route, ac)
-
-    def _checked(self, route: Route | None, ac: Aircraft) -> Route | None:
-        """The route, or None if it doesn't fit where the plane is (stale data)."""
-        if route is None or route_plausible(route, ac):
-            return route
-        if ac.callsign not in self._rejected:
-            self._rejected.add(ac.callsign)
-            log.info("Ignoring route %s for %s: doesn't match the plane's position",
-                     route.codes, ac.callsign)
-        return None
+            if ac.callsign:
+                ac.route = self._route_for(ac, network=True)
 
     def _apply_cached_routes(self, aircraft: list[Aircraft]) -> None:
         """Attach already-known routes to every plane, without any network requests."""
-        now = time.time()
         for ac in aircraft:
             if ac.route is None and ac.callsign:
-                cached = self._route_cache.get(ac.callsign)
-                if cached and cached[1] > now:
-                    ac.route = self._checked(cached[0], ac)
+                ac.route = self._route_for(ac, network=False)
+
+    def _route_for(self, ac: Aircraft, network: bool) -> Route | None:
+        """adsbdb's route if it fits where the plane is, else hexdb's, else None."""
+        primary = self._cached(self._route_cache, ac.callsign, self._lookup_route, network)
+        route = self._checked(primary, ac, "adsbdb")
+        if route is None and self.cfg["data"].get("route_fallback", True):
+            route = self._checked(self._cached(self._fallback_cache, ac.callsign,
+                                               self._lookup_route_hexdb, network), ac, "hexdb")
+            if route is not None and primary is not None and not route.airline:
+                # hexdb has no airline names; adsbdb's comes from the callsign, so it still holds
+                route = dataclasses.replace(route, airline=primary.airline)
+        return route
+
+    @staticmethod
+    def _cached(cache, callsign, lookup, network):
+        now = time.time()
+        hit = cache.get(callsign)
+        if hit and hit[1] > now:
+            return hit[0]
+        if not network:
+            return None
+        route, ttl = lookup(callsign)
+        cache[callsign] = (route, now + ttl)
+        return route
+
+    def _checked(self, route: Route | None, ac: Aircraft, source: str = "") -> Route | None:
+        """The route, or None if it doesn't fit where the plane is (stale data)."""
+        if route is None or route_plausible(route, ac):
+            return route
+        if (source, ac.callsign) not in self._rejected:
+            self._rejected.add((source, ac.callsign))
+            log.info("Ignoring %s route %s for %s: doesn't match the plane's position",
+                     source, route.codes, ac.callsign)
+        return None
 
     def _lookup_route(self, callsign: str) -> tuple[Route | None, float]:
         try:
@@ -382,6 +400,70 @@ class FlightFetcher:
         except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
             log.debug("Route lookup failed for %s: %s", callsign, exc)
             return None, 15 * 60  # try again later
+
+    def _lookup_route_hexdb(self, callsign: str) -> tuple[Route | None, float]:
+        try:
+            resp = self.session.get(HEXDB_ROUTE_URL.format(callsign=callsign), timeout=5)
+            if resp.status_code == 404:
+                return None, 6 * 3600
+            resp.raise_for_status()
+            legs = str(resp.json().get("route") or "").split("-")
+            if len(legs) < 2 or not all(legs):
+                return None, 6 * 3600
+            o, d = self._airport(legs[0]), self._airport(legs[-1])
+            if o is None or d is None:
+                return None, 15 * 60   # airport lookup failed: try again later
+            if o[2] is None or d[2] is None:
+                return None, 6 * 3600  # unknown airport: can't check the route, so skip it
+            return Route(o[0], o[1], d[0], d[1], "", o[2], d[2]), 6 * 3600
+        except (requests.RequestException, ValueError, AttributeError, TypeError) as exc:
+            log.debug("hexdb route lookup failed for %s: %s", callsign, exc)
+            return None, 15 * 60
+
+    def _airport(self, icao: str):
+        """(code, city, (lat, lon)) for an ICAO airport code; looked up once, then kept."""
+        if icao in self._airports:
+            return self._airports[icao]
+        try:
+            resp = self.session.get(HEXDB_AIRPORT_URL.format(icao=icao), timeout=5)
+            if resp.status_code == 404:
+                info = (icao, "", None)          # unknown airport: show the ICAO code
+            else:
+                resp.raise_for_status()
+                a = resp.json()
+                try:
+                    pos = (float(a["latitude"]), float(a["longitude"]))
+                except (KeyError, TypeError, ValueError):
+                    pos = None
+                code = a.get("iata") or icao
+                city = AIRPORT_CITIES.get(code) or airport_city(a.get("airport") or "")
+                info = (code, city, pos)
+        except (requests.RequestException, ValueError, AttributeError) as exc:
+            log.debug("hexdb airport lookup failed for %s: %s", icao, exc)
+            return None                          # not cached: retry next time
+        self._airports[icao] = info
+        return info
+
+
+# airports whose names don't start with their city (hexdb only gives the name)
+AIRPORT_CITIES = {
+    "LHR": "London", "LGW": "London", "STN": "London", "LTN": "London", "LCY": "London",
+    "CDG": "Paris", "ORY": "Paris", "BVA": "Paris", "MXP": "Milan", "LIN": "Milan",
+    "BGY": "Bergamo", "FCO": "Rome", "CIA": "Rome", "JFK": "New York", "EWR": "New York",
+    "SXF": "Berlin", "BER": "Berlin", "HHN": "Frankfurt-Hahn", "CRL": "Charleroi",
+    "EIN": "Eindhoven", "AMS": "Amsterdam", "IST": "Istanbul", "SAW": "Istanbul",
+    "KEF": "Reykjavik", "DXB": "Dubai", "DOH": "Doha", "TFS": "Tenerife", "TFN": "Tenerife",
+}
+
+
+def airport_city(name: str) -> str:
+    """Rough city from an airport name: "Munich Airport" -> "Munich",
+    "Luxembourg-Findel International Airport" -> "Luxembourg"."""
+    for word in ("International", "Intl", "Airport", "Airfield", "Aeroport", "Aeropuerto"):
+        name = name.replace(word, "")
+    for sep in (" - ", "-", "/", "(", ","):
+        name = name.split(sep)[0]
+    return " ".join(name.split())
 
 
 class DemoFetcher:

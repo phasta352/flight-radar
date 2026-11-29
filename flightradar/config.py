@@ -16,6 +16,7 @@ DEFAULTS = {
     "data": {
         "sources": ["airplanes.live", "adsb.fi", "adsb.lol"],
         "lookup_routes": True,
+        "route_fallback": True,      # try hexdb.io when adsbdb's route is missing or stale
         "timeout_seconds": 10,
     },
     "overhead": {
