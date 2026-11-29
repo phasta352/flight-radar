@@ -163,6 +163,8 @@ class Renderer:
             if self.held is not None and self.holding(snap.fetched_at):
                 # use the plane's latest data if it's still on the radar
                 current = next((a for a in snap.aircraft if a.hex == self.held.hex), None)
+                if current is not None and current.route is None:
+                    current.route = self.held.route   # keep the route we already found
                 self.card = current or self.held
                 self.card_live = self.held_at == snap.fetched_at
             self.featured = self.card if self.card in snap.aircraft else None

@@ -266,6 +266,9 @@ class FlightFetcher:
                     self._add_routes(list({a.hex: a for a in soon[:1] + low[:1]}.values()))
                 else:
                     self._add_routes(aircraft[: self.cfg["display"]["max_list"]])
+                # Planes we already know the route for keep it, even once they're
+                # no longer featured (e.g. climbed above the height limit).
+                self._apply_cached_routes(aircraft)
             log.info("Got %d aircraft from %s", len(aircraft), name)
             return Snapshot(aircraft, name, time.time())
         return Snapshot([], "", time.time(), error="; ".join(errors) or "no sources")
@@ -299,6 +302,15 @@ class FlightFetcher:
             route, ttl = self._lookup_route(cs)
             self._route_cache[cs] = (route, now + ttl)
             ac.route = route
+
+    def _apply_cached_routes(self, aircraft: list[Aircraft]) -> None:
+        """Attach already-known routes to every plane, without any network requests."""
+        now = time.time()
+        for ac in aircraft:
+            if ac.route is None and ac.callsign:
+                cached = self._route_cache.get(ac.callsign)
+                if cached and cached[1] > now:
+                    ac.route = cached[0]
 
     def _lookup_route(self, callsign: str) -> tuple[Route | None, float]:
         try:
