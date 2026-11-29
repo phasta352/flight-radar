@@ -189,7 +189,7 @@ def predict_overhead(ac: Aircraft, radius_km: float, horizon_s: float = 300) -> 
 def low_enough(ac: Aircraft, cfg: dict) -> bool:
     """In "nearest" mode only planes below nearest_max_altitude_ft are featured
     (the ones you can actually hear). Always True in "list" mode."""
-    if cfg["display"].get("mode") != "nearest":
+    if cfg["display"].get("mode") not in ("nearest", "auto"):
         return True
     if ac.on_ground or ac.altitude_ft is None:
         return False
@@ -257,15 +257,19 @@ class FlightFetcher:
             self._add_trails(aircraft)
             aircraft = filter_and_sort(aircraft, self.cfg)
             if self.cfg["data"]["lookup_routes"]:
-                if self.cfg["display"]["mode"] == "nearest":
+                mode = self.cfg["display"]["mode"]
+                wanted = []
+                if mode in ("nearest", "auto"):
                     # the card shows the next low plane due overhead, else the
                     # nearest low one: look up both
                     low = [a for a in aircraft if low_enough(a, self.cfg)]
                     soon = sorted((a for a in low if a.overhead_in is not None),
                                   key=lambda a: a.overhead_in)
-                    self._add_routes(list({a.hex: a for a in soon[:1] + low[:1]}.values()))
-                else:
-                    self._add_routes(aircraft[: self.cfg["display"]["max_list"]])
+                    wanted += soon[:1] + low[:1]
+                if mode != "nearest":
+                    # list (or auto, which falls back to the list): the top few
+                    wanted += aircraft[: self.cfg["display"]["max_list"]]
+                self._add_routes(list({id(a): a for a in wanted}.values()))
                 # Planes we already know the route for keep it, even once they're
                 # no longer featured (e.g. climbed above the height limit).
                 self._apply_cached_routes(aircraft)

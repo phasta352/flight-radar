@@ -35,6 +35,8 @@ display_delay_seconds = 4   # the e-ink takes ~4 s to redraw, so start that much
 # What to show next to the radar:
 #   "list"    = the nearest few flights (how many: max_list, 5 or 6 fits best)
 #   "nearest" = one big card with full details of the closest aircraft
+#   "auto"    = like "nearest", but after a few minutes of "Scanning" it shows
+#               the list instead, until a low plane comes along again
 mode = "list"
 max_list = 5
 # "nearest" mode only features planes low enough to hear. Altitudes are above
@@ -43,6 +45,8 @@ nearest_max_altitude_ft = 5000
 # After the last low plane has gone, keep its card on screen this long
 # (so you can look up what you just heard), then show "Scanning".
 nearest_hold_seconds = 120
+# "auto" mode: how long "Scanning" stays up before switching to the list.
+auto_list_after_seconds = 180
 # "preview" saves a PNG (works on any computer, good for testing)
 # "waveshare" draws on a Waveshare e-Paper HAT
 driver = "preview"

@@ -117,7 +117,10 @@ class Renderer:
     def __init__(self, cfg: dict):
         self.cfg = cfg
         self.mode = cfg["display"].get("mode", "list")
-        self.numbered = 1 if self.mode == "nearest" else cfg["display"]["max_list"]
+        # what this frame draws next to the radar: "list" or "nearest".
+        # Fixed in list/nearest mode; in auto mode it switches between them.
+        self.layout = "nearest" if self.mode == "nearest" else "list"
+        self.started = time.time()
         self.f_title = _font(22, bold=True)
         self.f_header = _font(18)
         self.f_call = _font(22, bold=True)
@@ -141,7 +144,7 @@ class Renderer:
     def observe(self, snap: Snapshot) -> None:
         """Call on every data fetch (not just every redraw) so the
         "last heard" timer in nearest mode is accurate."""
-        if self.mode != "nearest" or snap.error:
+        if self.mode not in ("nearest", "auto") or snap.error:
             return
         low = [a for a in snap.aircraft if low_enough(a, self.cfg)]
         soon = sorted((a for a in low if _soon(a)), key=lambda a: a.overhead_in)
@@ -156,8 +159,27 @@ class Renderer:
         now = time.time() if now is None else now
         return now - self.held_at <= self.cfg["display"]["nearest_hold_seconds"]
 
+    @property
+    def numbered(self) -> int:
+        return 1 if self.layout == "nearest" else self.cfg["display"]["max_list"]
+
+    def _pick_layout(self, snap: Snapshot) -> str:
+        """auto mode: the nearest card while a low plane is around (or was just
+        heard), "Scanning" for a few minutes, then the list until the next low plane."""
+        if self.mode != "auto":
+            return self.layout
+        if self.holding(snap.fetched_at) or not snap.aircraft:
+            return "nearest"   # card, "last heard", or Scanning on an empty sky
+        if self.held is not None:
+            quiet_since = self.held_at + self.cfg["display"]["nearest_hold_seconds"]
+        else:
+            quiet_since = self.started
+        waited = snap.fetched_at - quiet_since
+        return "list" if waited >= self.cfg["display"]["auto_list_after_seconds"] else "nearest"
+
     def render(self, snap: Snapshot, width: int, height: int) -> Image.Image:
-        if self.mode == "nearest":
+        self.layout = self._pick_layout(snap)
+        if self.layout == "nearest":
             self.observe(snap)
             self.card, self.card_live = None, False
             if self.held is not None and self.holding(snap.fetched_at):
@@ -181,7 +203,7 @@ class Renderer:
         radar_size = min(body_bottom - body_top, int(width * 0.55))
         self._radar(d, snap, 0, body_top, radar_size, body_bottom - body_top)
         panel = (d, snap, radar_size, body_top, width - radar_size, body_bottom - body_top)
-        if self.mode == "nearest":
+        if self.layout == "nearest":
             self._nearest(*panel)
         else:
             self._list(*panel)
@@ -254,7 +276,7 @@ class Renderer:
             dist = min(ac.distance_km / radius_km, 1.0) * r_px
             b = math.radians(ac.bearing)
             px, py = cx + dist * math.sin(b), cy - dist * math.cos(b)
-            numbered = (ac is self.featured) if self.mode == "nearest" else idx < max_list
+            numbered = (ac is self.featured) if self.layout == "nearest" else idx < max_list
             size = 11 if numbered else 7
             poly = _plane_polygon(px, py, size, ac.track)
             if ac.on_ground:
@@ -266,7 +288,7 @@ class Renderer:
                 d.ellipse([px - rr, py - rr, px + rr, py + rr], outline=BLACK, width=2)
                 self._dashed(d, px, py, cx, cy)
             if numbered:
-                self._badge(d, px + size + 9, py - size - 2, 1 if self.mode == "nearest" else idx + 1)
+                self._badge(d, px + size + 9, py - size - 2, 1 if self.layout == "nearest" else idx + 1)
 
     def _runway(self, d, rw, to_px, radius_km, r_px):
         (lat1, lon1), (lat2, lon2) = rw["ends"]
@@ -501,7 +523,7 @@ class Renderer:
         else:
             left = f"Data: {snap.source}"
         right = f"Radius {self.cfg['filter']['radius_km']} km"
-        shown = (1 if self.featured is not None else 0) if self.mode == "nearest" else self.numbered
+        shown = (1 if self.featured is not None else 0) if self.layout == "nearest" else self.numbered
         extra = len(snap.aircraft) - shown
         if extra > 0:
             d.text((width // 2, y + h // 2 + 1), f"+{extra} more on radar", font=self.f_small,

@@ -2,7 +2,7 @@
 
 A Raspberry Pi with an e-ink screen that shows the aircraft flying over you right now: a radar view on the left, and details on the right: callsign, airline, route (airport codes and city names), aircraft type, altitude, speed and distance.
 
-There are two display modes:
+There are two display layouts, plus an `auto` mode that switches between them:
 
 | `mode = "list"`: the nearest 5–6 flights | `mode = "nearest"`: the closest aircraft in detail |
 |---|---|
@@ -82,8 +82,9 @@ Useful commands:
 
 Everything lives in [`config.toml`](config.toml). The settings you're most likely to change:
 
-- **`mode`**: `"list"` shows the nearest flights (set how many with `max_list`; 5 or 6 fits the 7.5" screen). `"nearest"` shows one big card for a plane low enough to hear: the next one due overhead, otherwise the closest.
+- **`mode`**: `"list"` shows the nearest flights (set how many with `max_list`; 5 or 6 fits the 7.5" screen). `"nearest"` shows one big card for a plane low enough to hear: the next one due overhead, otherwise the closest. `"auto"` works like `"nearest"`, but when no low plane has been around for a while it switches to the list, so the screen isn't stuck on "Scanning…". As soon as a plane below `nearest_max_altitude_ft` shows up, the big card comes back.
   - **`nearest_max_altitude_ft`** (default 5000): only planes at or below this height get the card. Higher planes still show on the radar but don't trigger early "overhead" redraws. Altitudes are above sea level and Luxembourg sits about 1,000 ft up, so 5,000 ft is roughly 4,000 ft above you. Findel arrivals and departures over Gasperich are usually around 2,000–3,500 ft.
+  - **`auto_list_after_seconds`** (default 180, `auto` mode only): how long "Scanning…" stays up before the list replaces it. If the radar is completely empty, it stays on "Scanning…".
   - **`nearest_hold_seconds`** (default 120): after the last low plane has gone, its card stays up with a **"LAST HEARD · 1 MIN AGO"** tag, so you can check what just flew over. If another low plane comes along, it takes over the card straight away. When the time runs out with no new plane, the card switches to **"Scanning…"**.
 - **`latitude` / `longitude`**: your home. In Google Maps, right-click your house and click the numbers to copy them.
 - **`radius_km`**: how far around you to look. 15–30 km feels like "overhead"; 50+ km shows more traffic. Near an airport, 10–15 km keeps the radar from getting crowded.
@@ -111,7 +112,7 @@ git clone https://github.com/phasta352/flight-radar.git && cd flight-radar
 python3 -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python -m flightradar --demo --once     # fake aircraft → preview.png
-python -m flightradar --demo --once --mode nearest   # try the other layout
+python -m flightradar --demo --once --mode nearest   # try the other layout (or --mode auto)
 python -m flightradar --once            # live aircraft around you → preview.png
 ```
 

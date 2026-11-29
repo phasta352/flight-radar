@@ -21,7 +21,7 @@ def main() -> int:
     ap.add_argument("--once", action="store_true", help="draw one frame and exit")
     ap.add_argument("--demo", action="store_true", help="use built-in fake aircraft (no internet)")
     ap.add_argument("--driver", choices=["preview", "waveshare"], help="override display driver")
-    ap.add_argument("--mode", choices=["list", "nearest"], help="override display mode")
+    ap.add_argument("--mode", choices=["list", "nearest", "auto"], help="override display mode")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
@@ -77,6 +77,7 @@ def main() -> int:
                     and min(upcoming) <= min_gap:
                 regular = False
             # (in nearest mode the screen still has to change from "last heard" to "Scanning")
+            # (in auto mode, a radar with no aircraft stays on "Scanning" rather than an empty list)
             empty = not snap.aircraft and not renderer.holding()
 
             if args.once or regular or early:
