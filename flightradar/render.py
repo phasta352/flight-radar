@@ -68,10 +68,10 @@ def _fmt_alt(ac, units):
     return f"{ac.altitude_ft:,} ft"
 
 
-def _fmt_speed(ac, units):
+def _fmt_speed(ac, units, speed_units=""):
     if ac.speed_kt is None:
         return ""
-    if units == "metric":
+    if speed_units in ("km/h", "kmh") or (not speed_units and units == "metric"):
         return f"{ac.speed_kt * 1.852:.0f} km/h"
     return f"{ac.speed_kt:.0f} kt"
 
@@ -407,7 +407,7 @@ class Renderer:
 
             # line 3: type · altitude · speed ....... distance
             details = [p for p in (ac.type_code, _fmt_alt(ac, units) + _trend(ac),
-                                   _fmt_speed(ac, units)) if p]
+                                   _fmt_speed(ac, units, self.cfg["display"].get("speed_units", ""))) if p]
             if _soon(ac):
                 right_text = f"overhead {_fmt_eta(ac.overhead_in)}"
                 right_w = d.textlength(right_text, font=self.f_badge) + 18
@@ -502,7 +502,7 @@ class Renderer:
         heading = f"{ac.track:.0f}° {_compass(ac.track)}" if ac.track is not None else "—"
         stats = [
             ("ALTITUDE", _fmt_alt(ac, units) + _trend(ac)),
-            ("SPEED", _fmt_speed(ac, units) or "—"),
+            ("SPEED", _fmt_speed(ac, units, self.cfg["display"].get("speed_units", "")) or "—"),
             ("DISTANCE", f"{ac.distance_km:.1f} km {_compass(ac.bearing)}"),
             ("HEADING", heading),
             ("AIRCRAFT", aircraft or "—"),

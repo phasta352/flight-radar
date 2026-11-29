@@ -56,6 +56,7 @@ height = 480
 preview_path = "preview.png"
 refresh_seconds = 45      # 30-60 s keeps fast jets on the radar (minimum 30). Each refresh flashes the e-ink briefly
 units = "aviation"        # "aviation" = feet + knots, "metric" = metres + km/h
+speed_units = "km/h"      # override just the speed: "km/h" or "kt" ("" = follow units)
 rotate = 0                # 0 or 180 if your screen is mounted upside down
 
 [map]

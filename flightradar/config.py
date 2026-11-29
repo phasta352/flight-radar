@@ -46,6 +46,7 @@ DEFAULTS = {
         "nearest_hold_seconds": 120,
         "auto_list_after_seconds": 60,
         "units": "aviation",
+        "speed_units": "",
         "rotate": 0,
     },
 }
