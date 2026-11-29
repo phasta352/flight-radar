@@ -218,6 +218,23 @@ class Renderer:
         n = len(snap.aircraft)
         right = f"{time.strftime('%H:%M', time.localtime(snap.fetched_at))}  ·  {n} aircraft"
         d.text((width - 12, h // 2), right, font=self.f_header, fill=WHITE, anchor="rm")
+        self._mode_tag(d, 12 + d.textlength(title, font=self.f_title),
+                       width - 12 - d.textlength(right, font=self.f_header), h)
+
+    def _mode_tag(self, d, left, right, h):
+        """White pill between the title and the clock showing the display mode."""
+        tag = self.mode.upper()
+        if self.mode == "auto":
+            tag += f" · {self.layout.upper()}"
+        tw = d.textlength(tag, font=self.f_badge)
+        pad, ph = 9, 20
+        gap = right - left
+        if gap < tw + 2 * pad + 16:   # long place name: no room, skip it
+            return
+        cx, cy = (left + right) / 2, h / 2
+        d.rounded_rectangle([cx - tw / 2 - pad, cy - ph / 2, cx + tw / 2 + pad, cy + ph / 2],
+                            radius=ph // 2, fill=WHITE)
+        d.text((cx, cy), tag, font=self.f_badge, fill=BLACK, anchor="mm")
 
     # ------------------------------------------------------------------- radar
     def _radar(self, d, snap, x0, y0, w, h):
