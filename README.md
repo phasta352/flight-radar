@@ -121,6 +121,7 @@ Open `preview.png` to see exactly what the e-ink screen would show.
 
 ## Troubleshooting
 
+- **A route looks wrong**: the free route database matches on callsign only, and airlines reuse callsigns, so its data can be stale. The app hides routes that don't fit where the plane actually is (and logs "Ignoring route…"), showing "Route unknown" instead of a wrong one.
 - **Screen stays blank**: check that SPI is on (`ls /dev/spi*` should list devices), that you rebooted after `install.sh`, that the ribbon is seated, and that `model` matches your display.
 - **"Can't reach flight data"**: check the Pi's internet with `ping -c 3 api.airplanes.live`.
 - **No route or cities shown**: private, military and some cargo flights have no published route. That's normal.

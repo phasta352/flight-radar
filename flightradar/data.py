@@ -52,6 +52,10 @@ class Route:
     destination: str
     destination_city: str
     airline: str = ""
+    # airport positions (lat, lon), used to sanity-check the route against
+    # where the plane actually is; None if unknown
+    origin_pos: tuple[float, float] | None = None
+    destination_pos: tuple[float, float] | None = None
 
     @property
     def codes(self) -> str:
@@ -196,6 +200,26 @@ def low_enough(ac: Aircraft, cfg: dict) -> bool:
     return ac.altitude_ft <= cfg["display"]["nearest_max_altitude_ft"]
 
 
+# Free route databases match on callsign only, and airlines reuse callsigns for
+# different routes, so a looked-up route can be stale. Only show it if it fits
+# where the plane actually is.
+LOW_ALT_FT = 10000          # below this a plane is climbing out or coming in to land...
+NEAR_AIRPORT_KM = 80        # ...so it must be this close to one end of its route
+MAX_DETOUR_KM = 150         # cruising planes: how far off the direct line is still believable
+MAX_DETOUR_RATIO = 0.3
+
+
+def route_plausible(route: "Route", ac: "Aircraft") -> bool:
+    if route.origin_pos is None or route.destination_pos is None:
+        return True   # can't check
+    d_o = distance_km(ac.lat, ac.lon, *route.origin_pos)
+    d_d = distance_km(ac.lat, ac.lon, *route.destination_pos)
+    if ac.on_ground or (ac.altitude_ft is not None and ac.altitude_ft < LOW_ALT_FT):
+        return min(d_o, d_d) <= NEAR_AIRPORT_KM
+    direct = distance_km(*route.origin_pos, *route.destination_pos)
+    return d_o + d_d - direct <= max(MAX_DETOUR_KM, MAX_DETOUR_RATIO * direct)
+
+
 def filter_and_sort(aircraft: list[Aircraft], cfg: dict) -> list[Aircraft]:
     f = cfg["filter"]
     out = []
@@ -228,6 +252,7 @@ class FlightFetcher:
         self.session = requests.Session()
         self.session.headers["User-Agent"] = USER_AGENT
         self._route_cache: dict[str, tuple[Route | None, float]] = {}
+        self._rejected: set[str] = set()   # callsigns already logged as implausible
         self._history: dict[str, deque] = {}   # hex -> deque[(time, lat, lon)]
 
     def fetch(self) -> Snapshot:
@@ -301,11 +326,21 @@ class FlightFetcher:
                 continue
             cached = self._route_cache.get(cs)
             if cached and cached[1] > now:
-                ac.route = cached[0]
-                continue
-            route, ttl = self._lookup_route(cs)
-            self._route_cache[cs] = (route, now + ttl)
-            ac.route = route
+                route = cached[0]
+            else:
+                route, ttl = self._lookup_route(cs)
+                self._route_cache[cs] = (route, now + ttl)
+            ac.route = self._checked(route, ac)
+
+    def _checked(self, route: Route | None, ac: Aircraft) -> Route | None:
+        """The route, or None if it doesn't fit where the plane is (stale data)."""
+        if route is None or route_plausible(route, ac):
+            return route
+        if ac.callsign not in self._rejected:
+            self._rejected.add(ac.callsign)
+            log.info("Ignoring route %s for %s: doesn't match the plane's position",
+                     route.codes, ac.callsign)
+        return None
 
     def _apply_cached_routes(self, aircraft: list[Aircraft]) -> None:
         """Attach already-known routes to every plane, without any network requests."""
@@ -314,7 +349,7 @@ class FlightFetcher:
             if ac.route is None and ac.callsign:
                 cached = self._route_cache.get(ac.callsign)
                 if cached and cached[1] > now:
-                    ac.route = cached[0]
+                    ac.route = self._checked(cached[0], ac)
 
     def _lookup_route(self, callsign: str) -> tuple[Route | None, float]:
         try:
@@ -333,9 +368,16 @@ class FlightFetcher:
             def city(ap):
                 return ap.get("municipality") or ap.get("name") or ""
 
+            def pos(ap):
+                try:
+                    return float(ap["latitude"]), float(ap["longitude"])
+                except (KeyError, TypeError, ValueError):
+                    return None
+
             o, dst = fr["origin"], fr["destination"]
             airline = fr.get("airline") if isinstance(fr.get("airline"), dict) else {}
-            route = Route(code(o), city(o), code(dst), city(dst), airline.get("name") or "")
+            route = Route(code(o), city(o), code(dst), city(dst), airline.get("name") or "",
+                          pos(o), pos(dst))
             return route, 6 * 3600
         except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
             log.debug("Route lookup failed for %s: %s", callsign, exc)
