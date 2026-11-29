@@ -44,7 +44,7 @@ DEFAULTS = {
         "max_list": 6,
         "nearest_max_altitude_ft": 5000,
         "nearest_hold_seconds": 120,
-        "auto_list_after_seconds": 180,
+        "auto_list_after_seconds": 60,
         "units": "aviation",
         "rotate": 0,
     },
