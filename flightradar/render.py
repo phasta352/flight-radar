@@ -141,6 +141,14 @@ class Renderer:
         self.f_label = _font(13)
         self.f_value = _font(20, bold=True)
 
+    def set_mode(self, mode: str) -> None:
+        """Switch display mode while running (settings changed)."""
+        if mode == self.mode:
+            return
+        self.mode = mode
+        self.layout = "nearest" if mode == "nearest" else "list"
+        self.started = time.time()
+
     def observe(self, snap: Snapshot) -> None:
         """Call on every data fetch (not just every redraw) so the
         "last heard" timer in nearest mode is accurate."""

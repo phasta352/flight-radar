@@ -74,13 +74,13 @@ Useful commands:
 | What | Command |
 |---|---|
 | See live logs | `journalctl -u flightradar -f` |
-| Restart after changing config | `sudo systemctl restart flightradar` |
+| Restart the app | `sudo systemctl restart flightradar` |
 | Stop | `sudo systemctl stop flightradar` |
 | Update to the latest code | `cd ~/flight-radar && git pull && sudo systemctl restart flightradar` |
 
 ## 6. Settings page and Wi-Fi setup (no SSH needed)
 
-**Settings page.** On a phone or computer on the same Wi-Fi, open **http://flightradar.local**. You can change the address the radar is centred on, the display mode, radius and other options, and save extra Wi-Fi networks. Changes are saved to `settings.toml` (next to `config.toml`, not in git) and the radar restarts with them straight away.
+**Settings page.** On a phone or computer on the same Wi-Fi, open **http://flightradar.local**. You can change the address the radar is centred on, the display mode, radius and other options, and save extra Wi-Fi networks. Changes are saved to `settings.toml` (next to `config.toml`, not in git) and the screen redraws with them within a few seconds, without restarting the app. Edits to `config.toml` are picked up the same way.
 
 **Setup hotspot.** If the radar can't join any saved Wi-Fi for about two minutes (a new home, a new router, or a radar you give to someone), it starts its own Wi-Fi network called **FlightRadar-XXXX**. The screen shows the network name, its password and a QR code:
 
@@ -98,7 +98,7 @@ To try the settings page on a computer without touching its Wi-Fi: `python -m fl
 
 ## 7. Configuration file
 
-Everything the settings page doesn't cover lives in [`config.toml`](config.toml) (values saved from the settings page in `settings.toml` take priority). The settings you're most likely to change:
+Everything the settings page doesn't cover lives in [`config.toml`](config.toml) (values saved from the settings page in `settings.toml` take priority). Changes apply within a few seconds of saving the file; only a new display `driver`, `model` or size needs `sudo systemctl restart flightradar`. The settings you're most likely to change:
 
 - **`mode`**: `"list"` shows the nearest flights (set how many with `max_list`; 5 or 6 fits the 7.5" screen). `"nearest"` shows one big card for a plane low enough to hear: the next one due overhead, otherwise the closest. `"auto"` works like `"nearest"`, but when no low plane has been around for a while it switches to the list, so the screen isn't stuck on "Scanning…". As soon as a plane below `nearest_max_altitude_ft` shows up, the big card comes back.
   - **`nearest_max_altitude_ft`** (default 5000): only planes at or below this height get the card. Higher planes still show on the radar but don't trigger early "overhead" redraws. Altitudes are above sea level and Luxembourg sits about 1,000 ft up, so 5,000 ft is roughly 4,000 ft above you. Findel arrivals and departures over Gasperich are usually around 2,000–3,500 ft.

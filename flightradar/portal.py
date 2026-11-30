@@ -25,7 +25,6 @@ import logging
 import os
 import secrets
 import socket
-import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -76,11 +75,10 @@ class Manager:
     """Decides when to run the hotspot. One background thread; the web page
     asks it to do things through request_* methods."""
 
-    def __init__(self, wifi, config_path: Path, state_file: Path, restart_cmd: list[str] | None):
+    def __init__(self, wifi, config_path: Path, state_file: Path):
         self.wifi = wifi
         self.config_path = config_path
         self.state_file = state_file
-        self.restart_cmd = restart_cmd
         self.lock = threading.Lock()
         self.ssid = f"FlightRadar-{wifi.mac_suffix()}"
         self.password = self._load_password()
@@ -130,12 +128,6 @@ class Manager:
             os.replace(tmp, self.state_file)
         except OSError as exc:
             log.warning("Couldn't write %s: %s", self.state_file, exc)
-
-    def restart_radar(self) -> None:
-        if not self.restart_cmd:
-            log.info("(would restart the radar now)")
-            return
-        subprocess.run(self.restart_cmd, capture_output=True, timeout=60)
 
     # ------------------------------------------------------ web requests
     def request_join(self, ssid: str, password: str, hidden: bool) -> None:
@@ -248,7 +240,6 @@ class Manager:
             log.info("Connected to %s", ssid)
             self.mode, self.error, self.offline_since = "online", None, None
             self.publish()
-            self.restart_radar()    # start fresh with any new settings
             return
         if name and not was_saved:
             self.wifi.forget(name)  # don't keep retrying a wrong password
@@ -270,7 +261,6 @@ class Manager:
         if hit:
             log.info("Found %s at %.5f, %.5f", address, hit["latitude"], hit["longitude"])
             update_settings(self.config_path, {"location": hit}, {"setup": ["geocode_pending"]})
-            self.restart_radar()
         else:
             self.notice = f"Couldn't find the address “{address}”. Try adding the town, or set the coordinates by hand."
             update_settings(self.config_path, {}, {"setup": ["geocode_pending"]})
@@ -614,8 +604,7 @@ were new. If nobody joins it within a few minutes, the radar goes back to your s
                 update_settings(m.config_path, {}, {"location": ["address"]})
         if loc_changes:
             changes["location"] = loc_changes
-        update_settings(m.config_path, changes)
-        m.restart_radar()
+        update_settings(m.config_path, changes)   # the radar picks this up by itself
         self._redirect("/?msg=" + quote(msg))
 
     def _post_wifi_add(self, f: dict):
@@ -658,15 +647,13 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=80)
     ap.add_argument("--state-file", default=str(STATE_FILE))
     ap.add_argument("--fake-wifi", action="store_true", help="pretend Wi-Fi, for testing on a computer")
-    ap.add_argument("--no-restart", action="store_true", help="don't restart the radar service on save")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     wifi = FakeWifi() if args.fake_wifi else NmcliWifi()
-    restart = None if (args.fake_wifi or args.no_restart) else ["systemctl", "restart", "flightradar"]
-    mgr = Manager(wifi, Path(args.config), Path(args.state_file), restart)
+    mgr = Manager(wifi, Path(args.config), Path(args.state_file))
     threading.Thread(target=mgr.run, daemon=True, name="wifi-manager").start()
 
     Handler.manager = mgr
