@@ -312,6 +312,8 @@ FIELDS = [
     ("display", "nearest_max_altitude_ft", "Big card: highest plane (ft)", "int", (500, 60000),
      "Planes higher than this stay on the radar but don't get the card"),
     ("display", "nearest_hold_seconds", "Keep the last plane on screen (s)", "int", (0, 1800), ""),
+    ("display", "heard_within_km", "\u201cLast heard\u201d only within (km)", "float", (0.5, 20),
+     "Planes that stay further away say \u201clast seen\u201d"),
     ("display", "auto_list_after_seconds", "Auto: switch to the list after (s)", "int", (10, 3600), ""),
     ("display", "refresh_seconds", "Screen refresh (s)", "int", (30, 600), "Minimum 30"),
     ("display", "units", "Units", "select",

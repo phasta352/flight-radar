@@ -89,7 +89,7 @@ Useful commands (over `ssh`):
 Open **http://flightradar.local** on a phone or computer on the same Wi-Fi:
 
 - **Location**: type an address (street and town). It's looked up on OpenStreetMap and the radar centres on it. You can also set the coordinates by hand, and the name shown in the header.
-- **Display**: mode (nearest / list / auto), number of flights in the list, radar radius, height limit for the big card, how long the last plane stays up, refresh time, units, screen style, runway numbers and screen orientation.
+- **Display**: mode (nearest / list / auto), number of flights in the list, radar radius, height limit for the big card, how long the last plane stays up, the "last heard" distance, refresh time, units, screen style, runway numbers and screen orientation.
 - **Wi-Fi**: the saved networks, and a form to add the next one before you move the radar (a new router, a friend's house). The radar uses whichever saved network it can reach.
 - **Setup mode**: starts the setup hotspot on purpose (see below).
 
@@ -129,6 +129,7 @@ Everything the settings page doesn't cover lives in [`config.toml`](config.toml)
   - **`nearest_max_altitude_ft`** (default 5000): only planes at or below this height get the card. Higher planes still show on the radar but don't trigger early "overhead" redraws. Altitudes are above sea level and Luxembourg sits about 1,000 ft up, so 5,000 ft is roughly 4,000 ft above you. Findel arrivals and departures over Gasperich are usually around 2,000–3,500 ft.
   - **`auto_list_after_seconds`** (default 60, `auto` mode only): how long "Scanning…" stays up before the list replaces it. If the radar is completely empty, it stays on "Scanning…".
   - **`nearest_hold_seconds`** (default 120): after the last low plane has gone, its card stays up with a **"LAST HEARD · 1 MIN AGO"** tag, so you can check what just flew over. If another low plane comes along, it takes over the card straight away. When the time runs out with no new plane, the card switches to **"Scanning…"**.
+  - **`heard_within_km`** (default 3): the tag only says **"LAST HEARD"** if the plane actually came this close to your home. A plane that stayed further away (for example landing at the airport from the other side) says **"LAST SEEN"** instead, and while it's on screen the card says "NEAREST LOW PLANE" rather than "NEARBY". Also on the settings page.
 - **`frame`**: the screen style. `"boxes"` (default) puts the radar and the flights in two rounded boxes; `"none"` has no border or dividing line, `"thin"` adds a thin line round the edge, `"bold"` a black frame joined to the header. Also on the settings page.
 - **`units`**: `"aviation"` (feet and knots) or `"metric"` (metres and km/h). **`speed_units`** overrides just the speed: `"km/h"` or `"kt"`, so you can keep altitude in feet with speed in km/h (the default).
 - **`latitude` / `longitude`**: your home. Easiest from the settings page (type the address). By hand: in Google Maps, right-click your house and click the numbers to copy them.

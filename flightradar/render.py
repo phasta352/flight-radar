@@ -133,6 +133,7 @@ class Renderer:
         # "nearest" mode: the last low plane we saw, kept on screen for a while
         self.held = None          # Aircraft
         self.held_at = 0.0        # when it was last seen low enough to hear
+        self.held_closest = 99e9  # closest it came to the house (km)
         self.card = None          # what the nearest card shows this frame
         self.card_live = False    # True: currently low and nearby; False: "last heard"
         self.f_big_call = _font(38, bold=True)
@@ -157,7 +158,14 @@ class Renderer:
         soon = sorted((a for a in low if _soon(a)), key=lambda a: a.overhead_in)
         pick = soon[0] if soon else (low[0] if low else None)
         if pick is not None:
+            same = self.held is not None and self.held.hex == pick.hex
+            self.held_closest = min(self.held_closest, pick.distance_km) if same else pick.distance_km
             self.held, self.held_at = pick, snap.fetched_at
+
+    def _heard(self) -> bool:
+        """Did the featured plane come close enough to the house to be heard?
+        (A plane landing at the airport from the other side never does.)"""
+        return self.held_closest <= self.cfg["display"].get("heard_within_km", 3.0)
 
     def holding(self, now: float | None = None) -> bool:
         """True while the last low plane is still being shown."""
@@ -482,7 +490,7 @@ class Renderer:
             ago = max(0, snap.fetched_at - self.held_at)
             when = "just now" if ago < 20 else (f"{int(round(ago / 10) * 10)} s ago" if ago < 90
                                                 else f"{round(ago / 60)} min ago")
-            label = f"LAST HEARD · {when.upper()}"
+            label = f"{'LAST HEARD' if self._heard() else 'LAST SEEN'} · {when.upper()}"
             tw = d.textlength(label, font=self.f_badge)
             d.rounded_rectangle([lx - 4, y - 4, lx + tw + 6, y + 15], radius=8, outline=BLACK, width=2)
             d.text((lx + 1, y + 6), label, font=self.f_badge, fill=BLACK, anchor="lm")
@@ -492,7 +500,9 @@ class Renderer:
             d.rounded_rectangle([lx - 4, y - 4, lx + tw + 6, y + 15], radius=8, fill=BLACK)
             d.text((lx + 1, y + 6), label, font=self.f_badge, fill=WHITE, anchor="lm")
         else:
-            d.text((lx, y), "OVERHEAD NEARBY", font=self.f_label, fill=BLACK, anchor="lt")
+            near = ac.distance_km <= self.cfg["display"].get("heard_within_km", 3.0)
+            d.text((lx, y), "NEARBY" if near else "NEAREST LOW PLANE", font=self.f_label,
+                   fill=BLACK, anchor="lt")
         if ac.emergency:
             tw = d.textlength(ac.emergency, font=self.f_badge)
             d.rectangle([rx - tw - 8, y - 3, rx, y + 15], fill=BLACK)

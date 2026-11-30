@@ -51,6 +51,7 @@ DEFAULTS = {
         "max_list": 6,
         "nearest_max_altitude_ft": 5000,
         "nearest_hold_seconds": 120,
+        "heard_within_km": 3.0,
         "auto_list_after_seconds": 60,
         "units": "aviation",
         "speed_units": "",

@@ -45,6 +45,10 @@ nearest_max_altitude_ft = 5000
 # After the last low plane has gone, keep its card on screen this long
 # (so you can look up what you just heard), then show "Scanning".
 nearest_hold_seconds = 120
+# The card says "LAST HEARD" only if the plane came this close to you;
+# planes that stayed further away (e.g. landing from the other side of the
+# airport) say "LAST SEEN" instead.
+heard_within_km = 3
 # "auto" mode: how long "Scanning" stays up before switching to the list.
 auto_list_after_seconds = 60
 # "preview" saves a PNG (works on any computer, good for testing)
