@@ -47,7 +47,7 @@ When ordering from a print service (e.g. Craftcloud), upload both STL files and 
 
 These come from the official dimensions, but I couldn't test-fit real parts:
 
-- **Window position.** The window is centred and a little taller than the pixel area, so every pixel shows however the active area sits on your panel, but a sliver of the panel's border may show at the top or bottom. If you'd like it tighter, measure your panel's border and change `WINDOW_H` / `WINDOW_Y_OFFSET` in `make_case.py`.
+- **Window position.** The panel's pixels aren't centred on the glass: the bottom (ribbon-cable) edge has a wider dead border. The window's bottom edge is raised 6 mm to hide it, fitted to a real panel. If a sliver of border still shows, or the window cuts off pixels, change `WINDOW_BOTTOM_RAISE` in `make_case.py` (bigger = bottom edge higher).
 - **Ribbon cable reach.** The Pi sits right at the bottom of the cover, so the driver HAT is close to where the panel's ribbon cable comes out. I couldn't confirm the exact position of the HAT's connector, so hold the parts together once you have them. `PI_EDGE_GAP` moves the Pi.
 
 ## Changing the design

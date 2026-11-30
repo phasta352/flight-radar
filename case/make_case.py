@@ -32,13 +32,14 @@ PANEL_W, PANEL_H, PANEL_T = 170.2, 111.2, 1.2     # Waveshare 7.5" V2 raw panel
 ACTIVE_W, ACTIVE_H = 163.2, 97.92                  # visible pixel area
 FIT = 0.4                                          # clearance around the panel
 
-# Window in the front. Centred and slightly taller than the active area, so
-# every pixel shows even if the active area sits off-centre vertically (the
-# ribbon-cable edge has a wider border). Measure your panel and tighten
-# WINDOW_H / WINDOW_Y_OFFSET if you want a snugger border.
+# Window in the front. The active area isn't centred on the glass: the
+# ribbon-cable (bottom) edge has a wider dead border. Fitted to a real panel:
+# the window's bottom edge sits WINDOW_BOTTOM_RAISE mm higher than a centred
+# window would, hiding that dead strip; the top edge stays where it was.
 WINDOW_W = ACTIVE_W + 1.0
-WINDOW_H = PANEL_H - 6.0
-WINDOW_Y_OFFSET = 0.0          # + moves the window up
+WINDOW_BOTTOM_RAISE = 6.0
+WINDOW_H = PANEL_H - 6.0 - WINDOW_BOTTOM_RAISE
+WINDOW_Y_OFFSET = WINDOW_BOTTOM_RAISE / 2   # + moves the window up
 
 BAND = 9.0          # frame border from panel pocket to outside edge
 FRONT_T = 2.0       # thickness of the front face
