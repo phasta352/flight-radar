@@ -3,3 +3,4 @@ __pycache__/
 .venv/
 /preview.png
 waveshare_epd/
+fr24_token

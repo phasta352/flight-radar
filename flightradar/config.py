@@ -17,6 +17,8 @@ DEFAULTS = {
         "sources": ["airplanes.live", "adsb.fi", "adsb.lol"],
         "lookup_routes": True,
         "route_fallback": True,      # try hexdb.io when adsbdb's route is missing or stale
+        "fr24_token_file": "fr24_token",   # FlightRadar24 API token (not in git)
+        "fr24_daily_limit": 400,          # max FR24 lookups a day (1 credit each)
         "timeout_seconds": 10,
     },
     "overhead": {

@@ -20,6 +20,7 @@ import dataclasses
 import json
 import logging
 import math
+import os
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -42,6 +43,23 @@ ROUTE_URL = "https://api.adsbdb.com/v0/callsign/{callsign}"
 # fallback route source, used when adsbdb has no route or a stale one
 HEXDB_ROUTE_URL = "https://hexdb.io/api/v1/route/icao/{callsign}"
 HEXDB_AIRPORT_URL = "https://hexdb.io/api/v1/airport/icao/{icao}"
+# FlightRadar24 API (paid, optional): main route source when a token is set
+FR24_SUMMARY_URL = "https://fr24api.flightradar24.com/api/flight-summary/light"
+APP_DIR = Path(__file__).resolve().parent.parent
+
+
+def load_fr24_token(cfg: dict) -> str:
+    """The FR24 API token from $FR24_API_TOKEN or the token file (never from git)."""
+    token = os.environ.get("FR24_API_TOKEN", "").strip()
+    if token:
+        return token
+    path = Path(cfg["data"].get("fr24_token_file") or "fr24_token")
+    if not path.is_absolute():
+        path = APP_DIR / path
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
 USER_AGENT = "pi-eink-flightradar/0.1 (hobby project)"
 
 TRAIL_SECONDS = 300        # how much of each plane's recent path to remember
@@ -259,6 +277,12 @@ class FlightFetcher:
         self._rejected: set[str] = set()   # (source, callsign) already logged as implausible
         self._fallback_cache: dict[str, tuple[Route | None, float]] = {}
         self._airports: dict[str, tuple[str, str, tuple[float, float] | None] | None] = {}
+        self._fr24_cache: dict[str, tuple[Route | None, float]] = {}
+        self._fr24_token = load_fr24_token(cfg) if cfg["data"]["lookup_routes"] else ""
+        self._fr24_day, self._fr24_used = "", 0
+        if self._fr24_token:
+            log.info("FlightRadar24 route lookups on (max %d a day)",
+                     cfg["data"]["fr24_daily_limit"])
         self._history: dict[str, deque] = {}   # hex -> deque[(time, lat, lon)]
 
     def fetch(self) -> Snapshot:
@@ -336,8 +360,19 @@ class FlightFetcher:
                 ac.route = self._route_for(ac, network=False)
 
     def _route_for(self, ac: Aircraft, network: bool) -> Route | None:
-        """adsbdb's route if it fits where the plane is, else hexdb's, else None."""
+        """FlightRadar24's route (if a token is set), else adsbdb's, else hexdb's,
+        each only if it fits where the plane is; None if none do."""
         primary = self._cached(self._route_cache, ac.callsign, self._lookup_route, network)
+        if self._fr24_token:
+            fr = self._checked(self._cached(self._fr24_cache, ac.callsign,
+                                            lambda cs: self._lookup_route_fr24(cs, ac.hex),
+                                            network), ac, "FlightRadar24")
+            if fr is not None:
+                if not fr.airline and primary is not None:
+                    # FR24's light summary has no airline names; adsbdb's comes
+                    # from the callsign prefix, so it still holds
+                    fr = dataclasses.replace(fr, airline=primary.airline)
+                return fr
         route = self._checked(primary, ac, "adsbdb")
         if route is None and self.cfg["data"].get("route_fallback", True):
             route = self._checked(self._cached(self._fallback_cache, ac.callsign,
@@ -419,6 +454,59 @@ class FlightFetcher:
         except (requests.RequestException, ValueError, AttributeError, TypeError) as exc:
             log.debug("hexdb route lookup failed for %s: %s", callsign, exc)
             return None, 15 * 60
+
+    def _lookup_route_fr24(self, callsign: str, hex_code: str) -> tuple[Route | None, float]:
+        """Route from FlightRadar24's flight summary (1 credit per call)."""
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        if day != self._fr24_day:
+            self._fr24_day, self._fr24_used = day, 0
+        if self._fr24_used >= self.cfg["data"]["fr24_daily_limit"]:
+            if self._fr24_used == self.cfg["data"]["fr24_daily_limit"]:
+                log.warning("FlightRadar24 daily limit reached; using the free sources until midnight UTC")
+                self._fr24_used += 1
+            return None, 15 * 60
+        self._fr24_used += 1
+        now = time.time()
+        fmt = "%Y-%m-%dT%H:%M:%S"
+        params = {
+            "callsigns": callsign,
+            "flight_datetime_from": time.strftime(fmt, time.gmtime(now - 24 * 3600)),
+            "flight_datetime_to": time.strftime(fmt, time.gmtime(now + 600)),
+        }
+        headers = {"Accept": "application/json", "Accept-Version": "v1",
+                   "Authorization": f"Bearer {self._fr24_token}"}
+        try:
+            resp = self.session.get(FR24_SUMMARY_URL, params=params, headers=headers, timeout=8)
+            if resp.status_code in (401, 403):
+                log.error("FlightRadar24 rejected the API token (HTTP %d); check the "
+                          "fr24_token file. Using the free route sources.", resp.status_code)
+                self._fr24_token = ""
+                return None, 15 * 60
+            if resp.status_code == 429:
+                log.info("FlightRadar24 rate limit hit; will retry later")
+                return None, 2 * 60
+            resp.raise_for_status()
+            flights = resp.json().get("data") or []
+        except (requests.RequestException, ValueError, AttributeError) as exc:
+            log.debug("FlightRadar24 lookup failed for %s: %s", callsign, exc)
+            return None, 15 * 60
+        # prefer this exact aircraft, then flights still in the air, then the latest
+        hx = (hex_code or "").upper()
+        flights = [f for f in flights if isinstance(f, dict) and f.get("orig_icao")
+                   and (f.get("dest_icao_actual") or f.get("dest_icao"))]
+        if not flights:
+            return None, 3600
+        flights.sort(key=lambda f: (str(f.get("hex") or "").upper() == hx,
+                                    not f.get("flight_ended"),
+                                    str(f.get("datetime_takeoff") or "")), reverse=True)
+        f = flights[0]
+        o = self._airport(f["orig_icao"])
+        d = self._airport(f.get("dest_icao_actual") or f["dest_icao"])
+        if o is None or d is None:
+            return None, 15 * 60
+        if o[2] is None or d[2] is None:
+            return None, 6 * 3600
+        return Route(o[0], o[1], d[0], d[1], "", o[2], d[2]), 6 * 3600
 
     def _airport(self, icao: str):
         """(code, city, (lat, lon)) for an ICAO airport code; looked up once, then kept."""
