@@ -321,6 +321,8 @@ FIELDS = [
     ("display", "frame", "Screen style", "select",
      [("boxes", "Rounded boxes"), ("none", "No border"), ("thin", "Thin border"),
       ("bold", "Black frame")], ""),
+    ("map", "runway_numbers", "Runway numbers (e.g. 06 / 24)", "bool",
+     [("false", "Hidden"), ("true", "Shown")], ""),
     ("display", "rotate", "Screen orientation", "select",
      [("0", "Normal"), ("180", "Upside down")], ""),
 ]
@@ -485,8 +487,10 @@ time at <b>http://{e(socket.gethostname())}.local</b> from a phone or computer o
         fields = ""
         for section, key, label, kind, opts, hint in FIELDS:
             val = cfg.get(section, {}).get(key, "")
+            if isinstance(val, bool):
+                val = "true" if val else "false"
             name = f"{section}.{key}"
-            if kind == "select":
+            if kind in ("select", "bool"):
                 options = "".join(
                     f"<option value='{e(v)}'{' selected' if str(val) == v else ''}>{e(t)}</option>"
                     for v, t in opts)
@@ -559,11 +563,13 @@ were new. If nobody joins it within a few minutes, the radar goes back to your s
             if raw is None:
                 continue
             try:
-                if kind == "select":
+                if kind in ("select", "bool"):
                     allowed = {v for v, _ in opts}
                     if raw not in allowed:
                         continue
                     val = int(raw) if key == "rotate" else raw
+                    if kind == "bool":
+                        val = raw == "true"
                 else:
                     lo, hi = opts
                     val = float(raw) if kind == "float" else int(float(raw))
