@@ -76,7 +76,7 @@ Useful commands:
 | See live logs | `journalctl -u flightradar -f` |
 | Restart the app | `sudo systemctl restart flightradar` |
 | Stop | `sudo systemctl stop flightradar` |
-| Update to the latest code | `cd ~/flight-radar && git pull && sudo systemctl restart flightradar` |
+| Update to the latest code | `cd ~/flight-radar && git pull && sudo systemctl restart flightradar flightradar-setup` |
 
 ## 6. Settings page and Wi-Fi setup (no SSH needed)
 
