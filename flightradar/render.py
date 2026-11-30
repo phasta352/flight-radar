@@ -205,7 +205,7 @@ class Renderer:
         d = ImageDraw.Draw(img)
         header_h = 38
         style = self.cfg["display"].get("frame", "boxes")
-        self.divider = style != "boxes"      # line between the radar and the panel
+        self.divider = style not in ("boxes", "none")   # line between the radar and the panel
 
         if style == "boxes":
             # rounded header bar, then the radar and the flights in two rounded boxes
