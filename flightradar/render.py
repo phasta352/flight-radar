@@ -172,6 +172,8 @@ class Renderer:
         if self.held is None:
             return False
         now = time.time() if now is None else now
+        if now > self.held_at and not self._heard():
+            return False    # gone, and never close enough to hear: back to Scanning
         return now - self.held_at <= self.cfg["display"]["nearest_hold_seconds"]
 
     @property
@@ -186,7 +188,8 @@ class Renderer:
         if self.holding(snap.fetched_at) or not snap.aircraft:
             return "nearest"   # card, "last heard", or Scanning on an empty sky
         if self.held is not None:
-            quiet_since = self.held_at + self.cfg["display"]["nearest_hold_seconds"]
+            quiet_since = self.held_at + (self.cfg["display"]["nearest_hold_seconds"]
+                                          if self._heard() else 0)
         else:
             quiet_since = self.started
         waited = snap.fetched_at - quiet_since
@@ -490,7 +493,7 @@ class Renderer:
             ago = max(0, snap.fetched_at - self.held_at)
             when = "just now" if ago < 20 else (f"{int(round(ago / 10) * 10)} s ago" if ago < 90
                                                 else f"{round(ago / 60)} min ago")
-            label = f"{'LAST HEARD' if self._heard() else 'LAST SEEN'} · {when.upper()}"
+            label = f"LAST HEARD · {when.upper()}"
             tw = d.textlength(label, font=self.f_badge)
             d.rounded_rectangle([lx - 4, y - 4, lx + tw + 6, y + 15], radius=8, outline=BLACK, width=2)
             d.text((lx + 1, y + 6), label, font=self.f_badge, fill=BLACK, anchor="lm")
