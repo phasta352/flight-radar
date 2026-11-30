@@ -54,6 +54,7 @@ DEFAULTS = {
         "units": "aviation",
         "speed_units": "",
         "rotate": 0,
+        "frame": "boxes",
     },
 }
 

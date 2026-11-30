@@ -318,6 +318,9 @@ FIELDS = [
      [("aviation", "Feet and knots"), ("metric", "Metres and km/h")], ""),
     ("display", "speed_units", "Speed", "select",
      [("km/h", "km/h"), ("kt", "knots"), ("", "Same as units")], ""),
+    ("display", "frame", "Screen style", "select",
+     [("boxes", "Rounded boxes"), ("none", "No border"), ("thin", "Thin border"),
+      ("bold", "Black frame")], ""),
     ("display", "rotate", "Screen orientation", "select",
      [("0", "Normal"), ("180", "Upside down")], ""),
 ]
