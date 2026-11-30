@@ -37,6 +37,7 @@ DEFAULTS = {
              "labels": ["06", "24"], "width_m": 60},
         ],
         "trail": True,
+        "auto_runways": True,
     },
     "display": {
         "driver": "preview",

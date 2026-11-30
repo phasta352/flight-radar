@@ -7,3 +7,5 @@ fr24_token
 settings.toml
 settings.tmp
 hotspot_password
+runways_db.json
+runways_db.tmp

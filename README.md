@@ -109,7 +109,7 @@ Everything the settings page doesn't cover lives in [`config.toml`](config.toml)
 - **`radius_km`**: how far around you to look. 15–30 km feels like "overhead"; 50+ km shows more traffic. Near an airport, 10–15 km keeps the radar from getting crowded.
 - **`min_altitude_ft`**: raise it to hide helicopters and light aircraft.
 - **`[overhead]`**: makes the screen match what you hear. The app checks flight data every 10 s and predicts when each plane will pass over you. About 30 s before one arrives (`lead_seconds`), it redraws the screen with an **"overhead ~30 s"** tag, a ring around the plane on the radar, and in `nearest` mode that plane featured. `radius_km` (default 1.5) sets how close its path must come to count as "overhead": raise it if you live beside a flight path, lower it if too many planes trigger. Each early redraw is logged, so `journalctl -u flightradar -f` shows how often it fires.
-- **`[map]`**: draws the Findel runway (06/24) to scale on the radar, and a dotted trail showing the last 5 minutes of the featured plane's path (the next plane due overhead, otherwise the nearest). Add more `[[map.runways]]` blocks for other airports, or set `trail = false` to hide the trail.
+- **`[map]`**: draws the runways of every airport within the radar circle, to scale (found automatically for any address, from [OurAirports](https://ourairports.com) data that the app downloads once and refreshes twice a year), plus a dotted trail showing the last 5 minutes of the featured plane's path (the next plane due overhead, otherwise the nearest). Set `auto_runways = false` to draw only the `[[map.runways]]` you list by hand, or `trail = false` to hide the trail.
 - **`refresh_seconds`**: how often the screen redraws (default 45, minimum 30). A cruising jet covers about 14 km a minute, so 30–60 s keeps the radar close to reality. Each redraw makes the e-ink flash briefly; raise it if that bothers you.
 - **`model`**: the Waveshare driver name. Some common ones:
 
@@ -156,6 +156,7 @@ flightradar/
   wifi.py       Wi-Fi control through NetworkManager (nmcli)
   setupscreen.py  the setup screen with the Wi-Fi QR code
   settings.py   reads/writes settings.toml
+  runways.py    finds the airport runways around you (OurAirports data)
   data.py       downloads aircraft, computes distance/bearing, filters, looks up routes
   render.py     draws the 1-bit image with Pillow (radar + list)
   display.py    "preview" (saves PNG) and "waveshare" (real screen) drivers

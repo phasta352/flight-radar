@@ -13,6 +13,7 @@ from .settings import settings_path
 from .data import DemoFetcher, FlightFetcher
 from .display import make_display
 from .render import Renderer
+from .runways import RunwayFinder
 from .setupscreen import SETUP_MODES, read_state, render_setup
 
 log = logging.getLogger("flightradar")
@@ -44,6 +45,14 @@ def main() -> int:
     fetcher = DemoFetcher(cfg) if args.demo else FlightFetcher(cfg)
     display = make_display(cfg)
     renderer = Renderer(cfg)
+    runways = RunwayFinder(args.config)   # finds the airports around you by itself
+    runways.update(cfg)
+    if args.once:                         # one frame: wait for the runways first
+        for _ in range(90):
+            if runways.result is not None or not cfg["map"].get("auto_runways", True):
+                break
+            time.sleep(1)
+    runways_applied = -1
 
     # Shut down cleanly when systemd stops us (SIGTERM) or on Ctrl+C.
     def stop(*_):
@@ -95,6 +104,7 @@ def main() -> int:
         if any(cfg["display"].get(k) != v for k, v in old_disp.items()):
             log.warning("Display driver/model/size changed: restart the app to apply")
         interval, poll, lead, min_gap = timing(cfg)
+        runways.update(cfg)
         log.info("Settings reloaded")
         return True
 
@@ -106,6 +116,13 @@ def main() -> int:
         while True:
             if stamps() != seen and reload():
                 last_refresh, last_was_empty = None, False   # redraw with the new settings now
+                runways_applied = -1                          # (the reload replaced cfg["map"])
+            if runways.version != runways_applied:
+                if runways.result is not None:
+                    cfg["map"]["runways"] = runways.result
+                    if runways_applied != -1:
+                        last_refresh = None                  # new runways: redraw now
+                runways_applied = runways.version
             # While the setup hotspot is on (see portal.py), show how to join it.
             state = read_state()
             if state.get("mode") in SETUP_MODES and not args.once:
