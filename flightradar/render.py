@@ -8,8 +8,6 @@ Layout (landscape):
   |     (range rings,      |      BCS3 · 1,800 ft ▼  |
   |      plane icons)      |  (2) ...                 |
   +------------------------+-------------------------+
-  | source · radius                                   |  footer
-  +--------------------------------------------------+
 """
 from __future__ import annotations
 
@@ -204,8 +202,8 @@ class Renderer:
             self.featured = soon[0] if soon else (snap.aircraft[0] if snap.aircraft else None)
         img = Image.new("1", (width, height), WHITE)
         d = ImageDraw.Draw(img)
-        header_h, footer_h = 38, 24
-        body_top, body_bottom = header_h, height - footer_h
+        header_h = 38
+        body_top, body_bottom = header_h, height
 
         self._header(d, snap, width, header_h)
         radar_size = min(body_bottom - body_top, int(width * 0.55))
@@ -215,7 +213,6 @@ class Renderer:
             self._nearest(*panel)
         else:
             self._list(*panel)
-        self._footer(d, snap, width, height, footer_h)
         return img
 
     # ------------------------------------------------------------------ header
@@ -539,19 +536,3 @@ class Renderer:
         d.text((cx, cy + 46), f"Listening for planes below {limit}", font=self.f_detail,
                fill=BLACK, anchor="mm")
 
-    # ------------------------------------------------------------------ footer
-    def _footer(self, d, snap, width, height, h):
-        y = height - h
-        d.line([0, y, width, y], fill=BLACK, width=2)
-        if snap.error:
-            left = "⚠ offline – showing nothing until data returns"
-        else:
-            left = f"Data: {snap.source}"
-        right = f"Radius {self.cfg['filter']['radius_km']} km"
-        shown = (1 if self.featured is not None else 0) if self.layout == "nearest" else self.numbered
-        extra = len(snap.aircraft) - shown
-        if extra > 0:
-            d.text((width // 2, y + h // 2 + 1), f"+{extra} more on radar", font=self.f_small,
-                   fill=BLACK, anchor="mm")
-        d.text((10, y + h // 2 + 1), left, font=self.f_small, fill=BLACK, anchor="lm")
-        d.text((width - 10, y + h // 2 + 1), right, font=self.f_small, fill=BLACK, anchor="rm")
