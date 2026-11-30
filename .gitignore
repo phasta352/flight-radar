@@ -4,3 +4,6 @@ __pycache__/
 /preview.png
 waveshare_epd/
 fr24_token
+settings.toml
+settings.tmp
+hotspot_password

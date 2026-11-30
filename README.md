@@ -19,7 +19,7 @@ Flight data comes from free community ADS-B networks ([airplanes.live](https://a
 | Part | Notes |
 |---|---|
 | **Raspberry Pi Zero 2 WH** or **Pi 3 Model A+** | Both come with the GPIO pin header pre-soldered, so you don't need to solder anything (with the Zero, make sure it's the "WH"). A Pi 3 B, 4 or 5 works too, but won't fit the case. |
-| **Waveshare 7.5inch e-Paper HAT (V2)**, 800×480, black/white | The "HAT" version plugs straight onto the Pi's pins. Other Waveshare sizes also work (see section 6). |
+| **Waveshare 7.5inch e-Paper HAT (V2)**, 800×480, black/white | The "HAT" version plugs straight onto the Pi's pins. Other Waveshare sizes also work (see section 7). |
 | **microSD card**, 16 GB or larger | |
 | **Power supply** | Zero 2 W: 5 V / 2.5 A **micro-USB**. Pi 4/5: the official USB-C supply. |
 | Optional: a case or frame | Print the ready-made case in [`case/`](case/) (no supports needed), or use an IKEA RÖDALM 13×18 cm frame. |
@@ -78,9 +78,27 @@ Useful commands:
 | Stop | `sudo systemctl stop flightradar` |
 | Update to the latest code | `cd ~/flight-radar && git pull && sudo systemctl restart flightradar` |
 
-## 6. Configuration
+## 6. Settings page and Wi-Fi setup (no SSH needed)
 
-Everything lives in [`config.toml`](config.toml). The settings you're most likely to change:
+**Settings page.** On a phone or computer on the same Wi-Fi, open **http://flightradar.local**. You can change the address the radar is centred on, the display mode, radius and other options, and save extra Wi-Fi networks. Changes are saved to `settings.toml` (next to `config.toml`, not in git) and the radar restarts with them straight away.
+
+**Setup hotspot.** If the radar can't join any saved Wi-Fi for about two minutes (a new home, a new router, or a radar you give to someone), it starts its own Wi-Fi network called **FlightRadar-XXXX**. The screen shows the network name, its password and a QR code:
+
+1. Scan the QR code with a phone camera (or join the network by hand).
+2. The setup page opens by itself. If it doesn't, go to `http://10.42.0.1` in a browser.
+3. Pick the home Wi-Fi, type its password and the address, and tap **Connect**.
+
+The radar joins that network and starts. If the password was wrong, the setup screen comes back with a message. While the hotspot is on and no phone is connected, the radar checks every few minutes whether a saved network is back, so a router restart doesn't leave it stuck in setup mode.
+
+To try it, use **Start setup mode** at the bottom of the settings page. If you don't join the hotspot, the radar goes back to your Wi-Fi after about 3 minutes.
+
+Logs: `journalctl -u flightradar-setup -f`. To turn it off: `sudo systemctl disable --now flightradar-setup`.
+
+To try the settings page on a computer without touching its Wi-Fi: `python -m flightradar.portal --fake-wifi --port 8080`, then open http://localhost:8080.
+
+## 7. Configuration file
+
+Everything the settings page doesn't cover lives in [`config.toml`](config.toml) (values saved from the settings page in `settings.toml` take priority). The settings you're most likely to change:
 
 - **`mode`**: `"list"` shows the nearest flights (set how many with `max_list`; 5 or 6 fits the 7.5" screen). `"nearest"` shows one big card for a plane low enough to hear: the next one due overhead, otherwise the closest. `"auto"` works like `"nearest"`, but when no low plane has been around for a while it switches to the list, so the screen isn't stuck on "Scanning…". As soon as a plane below `nearest_max_altitude_ft` shows up, the big card comes back.
   - **`nearest_max_altitude_ft`** (default 5000): only planes at or below this height get the card. Higher planes still show on the radar but don't trigger early "overhead" redraws. Altitudes are above sea level and Luxembourg sits about 1,000 ft up, so 5,000 ft is roughly 4,000 ft above you. Findel arrivals and departures over Gasperich are usually around 2,000–3,500 ft.
@@ -104,7 +122,7 @@ Everything lives in [`config.toml`](config.toml). The settings you're most likel
 
   The layout is built for 800×480. Smaller screens work but will feel cramped, so use `mode = "nearest"` or lower `max_list` to 3–4.
 
-## 7. Try it on your computer first (optional)
+## 8. Try it on your computer first (optional)
 
 You don't need the Pi to see what the app does. With Python 3.11+:
 
@@ -133,12 +151,16 @@ Open `preview.png` to see exactly what the e-ink screen would show.
 ```
 flightradar/
   __main__.py   main loop: fetch → render → display → sleep
-  config.py     reads config.toml
+  config.py     reads config.toml (+ settings.toml from the settings page)
+  portal.py     setup hotspot + settings web page (flightradar-setup service)
+  wifi.py       Wi-Fi control through NetworkManager (nmcli)
+  setupscreen.py  the setup screen with the Wi-Fi QR code
+  settings.py   reads/writes settings.toml
   data.py       downloads aircraft, computes distance/bearing, filters, looks up routes
   render.py     draws the 1-bit image with Pillow (radar + list)
   display.py    "preview" (saves PNG) and "waveshare" (real screen) drivers
   sample_data.json   fake aircraft for --demo
-install.sh      one-time Raspberry Pi setup + systemd service
+install.sh      one-time Raspberry Pi setup + systemd services
 case/           3D-printable case (STL files + generator script)
 ```
 

@@ -11,6 +11,7 @@ from .config import load_config
 from .data import DemoFetcher, FlightFetcher
 from .display import make_display
 from .render import Renderer
+from .setupscreen import SETUP_MODES, read_state, render_setup
 
 log = logging.getLogger("flightradar")
 
@@ -55,8 +56,21 @@ def main() -> int:
     announced: dict[str, float] = {}   # aircraft already shown as "overhead soon"
     last_refresh = None
     last_was_empty = False
+    shown_setup = None                 # setup screen currently on the display
     try:
         while True:
+            # While the setup hotspot is on (see portal.py), show how to join it.
+            state = read_state()
+            if state.get("mode") in SETUP_MODES and not args.once:
+                key = tuple(state.get(k) for k in ("mode", "ssid", "password", "target", "error"))
+                if key != shown_setup:
+                    log.info("Showing the setup screen (%s)", state["mode"])
+                    display.show(render_setup(state, display.width, display.height))
+                    shown_setup = key
+                time.sleep(3)
+                continue
+            if shown_setup is not None:
+                shown_setup, last_refresh, last_was_empty = None, None, False   # redraw the radar now
             started = time.monotonic()
             snap = fetcher.fetch()
             renderer.observe(snap)
