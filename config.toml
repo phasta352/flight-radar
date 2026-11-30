@@ -68,6 +68,7 @@ trail = true                # dotted line showing where the featured plane has c
 # OurAirports data (downloaded once, ~16 MB). Set to false to draw only the
 # [[map.runways]] below.
 auto_runways = true
+runway_numbers = false      # true: show the runway numbers (e.g. 06 / 24) at each end
 
 # Runways drawn by hand (used when auto_runways = false, or until the
 # automatic data has downloaded). Default: Luxembourg Findel, runway 06/24.

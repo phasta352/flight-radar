@@ -38,6 +38,7 @@ DEFAULTS = {
         ],
         "trail": True,
         "auto_runways": True,
+        "runway_numbers": False,
     },
     "display": {
         "driver": "preview",

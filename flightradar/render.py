@@ -354,7 +354,7 @@ class Renderer:
         px, py = -uy * half, ux * half                       # across the runway
         d.polygon([(x1 + px, y1 + py), (x2 + px, y2 + py), (x2 - px, y2 - py), (x1 - px, y1 - py)],
                   fill=WHITE, outline=BLACK)
-        labels = rw.get("labels") or []
+        labels = (rw.get("labels") or []) if self.cfg.get("map", {}).get("runway_numbers", False) else []
         for (x, y, sgn), lab in zip(((x1, y1, -1), (x2, y2, 1)), labels):
             d.text((x + ux * sgn * 10, y + uy * sgn * 10), lab, font=self.f_tiny, fill=BLACK, anchor="mm")
         if rw.get("name"):
