@@ -58,12 +58,20 @@ refresh_seconds = 45      # 30-60 s keeps fast jets on the radar (minimum 30). E
 units = "aviation"        # "aviation" = feet + knots, "metric" = metres + km/h
 speed_units = "km/h"      # override just the speed: "km/h" or "kt" ("" = follow units)
 rotate = 0                # 0 or 180 if your screen is mounted upside down
+# Screen style: "boxes" (radar and flights in rounded boxes), "none" (no lines at all),
+# "thin" (thin line round the edge) or "bold" (black frame joined to the header)
+frame = "boxes"
 
 [map]
 trail = true                # dotted line showing where the featured plane has come from
+# Draw the runways of the airports around you, found automatically from
+# OurAirports data (downloaded once, ~16 MB). Set to false to draw only the
+# [[map.runways]] below.
+auto_runways = true
+runway_numbers = false      # true: show the runway numbers (e.g. 06 / 24) at each end
 
-# Runways drawn on the radar (default: Luxembourg Findel, runway 06/24).
-# Add more [[map.runways]] blocks for other airports, or delete this one.
+# Runways drawn by hand (used when auto_runways = false, or until the
+# automatic data has downloaded). Default: Luxembourg Findel, runway 06/24.
 [[map.runways]]
 name = "LUX"
 ends = [[49.617669, 6.187456], [49.635528, 6.235556]]   # runway 06 end, runway 24 end

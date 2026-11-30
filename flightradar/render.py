@@ -8,8 +8,6 @@ Layout (landscape):
   |     (range rings,      |      BCS3 · 1,800 ft ▼  |
   |      plane icons)      |  (2) ...                 |
   +------------------------+-------------------------+
-  | source · radius                                   |  footer
-  +--------------------------------------------------+
 """
 from __future__ import annotations
 
@@ -131,6 +129,7 @@ class Renderer:
         self.f_city = _font(14)
         self.f_tiny = _font(10, bold=True)
         self.featured = None
+        self.divider = True
         # "nearest" mode: the last low plane we saw, kept on screen for a while
         self.held = None          # Aircraft
         self.held_at = 0.0        # when it was last seen low enough to hear
@@ -140,6 +139,14 @@ class Renderer:
         self.f_big_code = _font(34, bold=True)
         self.f_label = _font(13)
         self.f_value = _font(20, bold=True)
+
+    def set_mode(self, mode: str) -> None:
+        """Switch display mode while running (settings changed)."""
+        if mode == self.mode:
+            return
+        self.mode = mode
+        self.layout = "nearest" if mode == "nearest" else "list"
+        self.started = time.time()
 
     def observe(self, snap: Snapshot) -> None:
         """Call on every data fetch (not just every redraw) so the
@@ -196,32 +203,60 @@ class Renderer:
             self.featured = soon[0] if soon else (snap.aircraft[0] if snap.aircraft else None)
         img = Image.new("1", (width, height), WHITE)
         d = ImageDraw.Draw(img)
-        header_h, footer_h = 38, 24
-        body_top, body_bottom = header_h, height - footer_h
+        header_h = 38
+        style = self.cfg["display"].get("frame", "boxes")
+        self.divider = style not in ("boxes", "none")   # line between the radar and the panel
 
-        self._header(d, snap, width, header_h)
-        radar_size = min(body_bottom - body_top, int(width * 0.55))
-        self._radar(d, snap, 0, body_top, radar_size, body_bottom - body_top)
-        panel = (d, snap, radar_size, body_top, width - radar_size, body_bottom - body_top)
+        if style == "boxes":
+            # rounded header bar, then the radar and the flights in two rounded boxes
+            m, gap = 8, 8
+            d.rounded_rectangle([m, m, width - m - 1, m + header_h], radius=10, fill=BLACK)
+            self._header(d, snap, m, m, width - 2 * m, header_h)
+            top, bottom = m + header_h + gap, height - m
+            body_h = bottom - top
+            radar_w = min(body_h, int((width - 2 * m - gap) * 0.55))
+            boxes = [(m, top, m + radar_w, bottom), (m + radar_w + gap, top, width - m - 1, bottom)]
+            for box in boxes:
+                d.rounded_rectangle(box, radius=14, outline=BLACK, width=3)
+            self._radar(d, snap, m, top, radar_w, body_h)
+            px0 = m + radar_w + gap + 3
+            panel = (d, snap, px0, top + 3, width - m - 4 - px0, body_h - 6)
+        else:
+            if style == "bold":
+                # black frame round the sides and bottom, joined to the header
+                fm = 8
+                d.rectangle([0, 0, width, height], fill=BLACK)
+                d.rectangle([fm, header_h, width - fm - 1, height - fm - 1], fill=WHITE)
+                x0, w, body_h = fm, width - 2 * fm, height - header_h - fm
+            else:
+                x0, w, body_h = 0, width, height - header_h
+            self._header(d, snap, 0, 0, width, header_h)
+            radar_w = min(body_h, int(w * 0.55))
+            self._radar(d, snap, x0, header_h, radar_w, body_h)
+            panel = (d, snap, x0 + radar_w, header_h, w - radar_w, body_h)
         if self.layout == "nearest":
             self._nearest(*panel)
         else:
             self._list(*panel)
-        self._footer(d, snap, width, height, footer_h)
+        if style == "thin":
+            d.rectangle([0, 0, width - 1, height - 1], outline=BLACK, width=2)
         return img
 
     # ------------------------------------------------------------------ header
-    def _header(self, d, snap, width, h):
-        d.rectangle([0, 0, width, h], fill=BLACK)
+    def _header(self, d, snap, x0, y0, width, h):
+        """White text on black; the black bar itself is drawn by render()."""
+        if x0 == 0 and y0 == 0:
+            d.rectangle([0, 0, width, h], fill=BLACK)
         title = f"✈ OVERHEAD · {self.cfg['location']['name']}"
-        d.text((12, h // 2), title, font=self.f_title, fill=WHITE, anchor="lm")
+        cy = y0 + h // 2
+        d.text((x0 + 12, cy), title, font=self.f_title, fill=WHITE, anchor="lm")
         n = len(snap.aircraft)
         right = f"{time.strftime('%H:%M', time.localtime(snap.fetched_at))}  ·  {n} aircraft"
-        d.text((width - 12, h // 2), right, font=self.f_header, fill=WHITE, anchor="rm")
-        self._mode_tag(d, 12 + d.textlength(title, font=self.f_title),
-                       width - 12 - d.textlength(right, font=self.f_header), h)
+        d.text((x0 + width - 12, cy), right, font=self.f_header, fill=WHITE, anchor="rm")
+        self._mode_tag(d, x0 + 12 + d.textlength(title, font=self.f_title),
+                       x0 + width - 12 - d.textlength(right, font=self.f_header), cy)
 
-    def _mode_tag(self, d, left, right, h):
+    def _mode_tag(self, d, left, right, cy):
         """White pill between the title and the clock showing the display mode."""
         tag = self.mode.upper()
         if self.mode == "auto":
@@ -231,7 +266,7 @@ class Renderer:
         gap = right - left
         if gap < tw + 2 * pad + 16:   # long place name: no room, skip it
             return
-        cx, cy = (left + right) / 2, h / 2
+        cx = (left + right) / 2
         d.rounded_rectangle([cx - tw / 2 - pad, cy - ph / 2, cx + tw / 2 + pad, cy + ph / 2],
                             radius=ph // 2, fill=WHITE)
         d.text((cx, cy), tag, font=self.f_badge, fill=BLACK, anchor="mm")
@@ -319,7 +354,7 @@ class Renderer:
         px, py = -uy * half, ux * half                       # across the runway
         d.polygon([(x1 + px, y1 + py), (x2 + px, y2 + py), (x2 - px, y2 - py), (x1 - px, y1 - py)],
                   fill=WHITE, outline=BLACK)
-        labels = rw.get("labels") or []
+        labels = (rw.get("labels") or []) if self.cfg.get("map", {}).get("runway_numbers", False) else []
         for (x, y, sgn), lab in zip(((x1, y1, -1), (x2, y2, 1)), labels):
             d.text((x + ux * sgn * 10, y + uy * sgn * 10), lab, font=self.f_tiny, fill=BLACK, anchor="mm")
         if rw.get("name"):
@@ -374,7 +409,8 @@ class Renderer:
         d.text((x0 + w // 2, y0 + h // 2 + 16), sub, font=self.f_detail, fill=BLACK, anchor="mm")
 
     def _list(self, d, snap, x0, y0, w, h):
-        d.line([x0, y0, x0, y0 + h], fill=BLACK, width=2)
+        if self.divider:
+            d.line([x0, y0, x0, y0 + h], fill=BLACK, width=2)
         if not snap.aircraft:
             return self._empty(d, snap, x0, y0, w, h)
         pad = 14
@@ -429,7 +465,8 @@ class Renderer:
 
     # ----------------------------------------------------------------- nearest
     def _nearest(self, d, snap, x0, y0, w, h):
-        d.line([x0, y0, x0, y0 + h], fill=BLACK, width=2)
+        if self.divider:
+            d.line([x0, y0, x0, y0 + h], fill=BLACK, width=2)
         if snap.error and self.card is None:
             return self._empty(d, snap, x0, y0, w, h)
         if self.card is None:
@@ -531,19 +568,3 @@ class Renderer:
         d.text((cx, cy + 46), f"Listening for planes below {limit}", font=self.f_detail,
                fill=BLACK, anchor="mm")
 
-    # ------------------------------------------------------------------ footer
-    def _footer(self, d, snap, width, height, h):
-        y = height - h
-        d.line([0, y, width, y], fill=BLACK, width=2)
-        if snap.error:
-            left = "⚠ offline – showing nothing until data returns"
-        else:
-            left = f"Data: {snap.source}"
-        right = f"Radius {self.cfg['filter']['radius_km']} km"
-        shown = (1 if self.featured is not None else 0) if self.layout == "nearest" else self.numbered
-        extra = len(snap.aircraft) - shown
-        if extra > 0:
-            d.text((width // 2, y + h // 2 + 1), f"+{extra} more on radar", font=self.f_small,
-                   fill=BLACK, anchor="mm")
-        d.text((10, y + h // 2 + 1), left, font=self.f_small, fill=BLACK, anchor="lm")
-        d.text((width - 10, y + h // 2 + 1), right, font=self.f_small, fill=BLACK, anchor="rm")

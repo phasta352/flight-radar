@@ -5,6 +5,8 @@ import copy
 import tomllib
 from pathlib import Path
 
+from .settings import load_settings
+
 DEFAULTS = {
     "location": {"name": "Home", "latitude": 49.6116, "longitude": 6.1319},
     "filter": {
@@ -35,6 +37,8 @@ DEFAULTS = {
              "labels": ["06", "24"], "width_m": 60},
         ],
         "trail": True,
+        "auto_runways": True,
+        "runway_numbers": False,
     },
     "display": {
         "driver": "preview",
@@ -51,16 +55,23 @@ DEFAULTS = {
         "units": "aviation",
         "speed_units": "",
         "rotate": 0,
+        "frame": "boxes",
     },
 }
 
 
 def load_config(path: str | Path) -> dict:
+    """config.toml on top of the defaults, then settings.toml (from the
+    settings page) on top of that."""
     cfg = copy.deepcopy(DEFAULTS)
     path = Path(path)
+    layers = []
     if path.exists():
         with path.open("rb") as f:
-            user = tomllib.load(f)
+            layers.append(tomllib.load(f))
+    layers.append(load_settings(path))
+    for user in layers:
         for section, values in user.items():
-            cfg.setdefault(section, {}).update(values)
+            if isinstance(values, dict):
+                cfg.setdefault(section, {}).update(values)
     return cfg
