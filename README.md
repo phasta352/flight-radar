@@ -10,6 +10,12 @@ There are two display layouts, plus an `auto` mode that switches between them:
 
 *(These pictures were made with the built-in demo data. The real screen shows live traffic.)*
 
+Once it's installed, you never need a terminal again:
+
+- **Settings page** at **http://flightradar.local** from any phone or computer on the same Wi-Fi: type your address, pick the mode and screen style, add Wi-Fi networks. Changes show up on the screen within seconds.
+- **Setup hotspot**: if the radar can't find a known Wi-Fi network (a new home, a new router, or a radar you give to someone), the screen shows a QR code. Scan it with a phone, choose the home Wi-Fi, type the address, done.
+- **Airports drawn automatically**: the runways of every airport around the address appear on the radar, anywhere in the world.
+
 Flight data comes from free community ADS-B networks ([airplanes.live](https://airplanes.live), [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol)), and routes come from [adsbdb.com](https://www.adsbdb.com). You don't need an API key or account. If one source is down, the app tries the next one.
 
 ---
@@ -21,7 +27,7 @@ Flight data comes from free community ADS-B networks ([airplanes.live](https://a
 | **Raspberry Pi Zero 2 WH** or **Pi 3 Model A+** | Both come with the GPIO pin header pre-soldered, so you don't need to solder anything (with the Zero, make sure it's the "WH"). A Pi 3 B, 4 or 5 works too, but won't fit the case. |
 | **Waveshare 7.5inch e-Paper HAT (V2)**, 800×480, black/white | The "HAT" version plugs straight onto the Pi's pins. Other Waveshare sizes also work (see section 7). |
 | **microSD card**, 16 GB or larger | |
-| **Power supply** | Zero 2 W: 5 V / 2.5 A **micro-USB**. Pi 4/5: the official USB-C supply. |
+| **Power supply** | Zero 2 W and Pi 3 A+: 5 V / 2.5 A **micro-USB**. Pi 4/5: the official USB-C supply. |
 | Optional: a case or frame | Print the ready-made case in [`case/`](case/) (no supports needed), or use an IKEA RÖDALM 13×18 cm frame. |
 
 ## 2. Assemble the hardware (power OFF)
@@ -37,7 +43,7 @@ Flight data comes from free community ADS-B networks ([airplanes.live](https://a
 3. When Imager offers to **customise settings**, set:
    - hostname: `flightradar`
    - a username and password (write them down)
-   - your Wi-Fi name and password, and your country
+   - your Wi-Fi name and password, and your country (the Pi needs internet to install the app; later you can change Wi-Fi from the settings page or the setup hotspot)
    - **enable SSH** (password authentication)
 4. Write the card, put it in the Pi, and plug in the power. The first boot takes a couple of minutes.
 5. From your computer, open a terminal (on Windows: PowerShell; on Mac: Terminal) and connect:
@@ -56,31 +62,40 @@ bash install.sh
 sudo reboot
 ```
 
-`install.sh` enables the SPI interface, installs the libraries, downloads the Waveshare driver, and sets the app up to start automatically on boot.
+`install.sh` enables the SPI interface, installs the libraries, downloads the Waveshare driver, and sets up two services that start on every boot: the radar itself (`flightradar`) and the settings page with the setup hotspot (`flightradar-setup`).
 
-## 5. Configure and test
+## 5. Set your address
 
-Reconnect with `ssh` after the reboot, then:
+After the reboot the radar starts by itself. On your phone or computer (on the same Wi-Fi), open **http://flightradar.local**, type your address under **Location** and tap **Save**. Within a few seconds the screen centres on your home and draws the airports around you. That's all the setup there is; everything else on the page is optional.
 
-```bash
-cd flight-radar
-nano config.toml          # set your latitude/longitude and radius. Ctrl+O saves, Ctrl+X exits
-.venv/bin/python -m flightradar --once      # draws one frame on the screen
-sudo systemctl start flightradar            # run continuously (also starts on every boot)
-```
+That's also where you'll find the display mode, radius, screen style and Wi-Fi networks (see [section 6](#6-settings-page-and-wi-fi-setup)).
 
-Useful commands:
+Useful commands (over `ssh`):
 
 | What | Command |
 |---|---|
 | See live logs | `journalctl -u flightradar -f` |
+| Settings page / hotspot logs | `journalctl -u flightradar-setup -f` |
 | Restart the app | `sudo systemctl restart flightradar` |
-| Stop | `sudo systemctl stop flightradar` |
-| Update to the latest code | `cd ~/flight-radar && git pull && sudo systemctl restart flightradar flightradar-setup` |
+| Draw one frame by hand | `sudo systemctl stop flightradar && .venv/bin/python -m flightradar --once && sudo systemctl start flightradar` |
+| Update to the latest code | `cd ~/flight-radar && git stash && git pull && git stash pop && sudo systemctl restart flightradar flightradar-setup` |
 
-## 6. Settings page and Wi-Fi setup (no SSH needed)
+`git stash` / `git stash pop` keep any edits you made to `config.toml` during the update. Restarting `flightradar-setup` makes new settings-page options appear. Re-run `bash install.sh` only when an update says it adds libraries or changes the services.
 
-**Settings page.** On a phone or computer on the same Wi-Fi, open **http://flightradar.local**. You can change the address the radar is centred on, the display mode, radius and other options, and save extra Wi-Fi networks. Changes are saved to `settings.toml` (next to `config.toml`, not in git) and the screen redraws with them within a few seconds, without restarting the app. Edits to `config.toml` are picked up the same way.
+## 6. Settings page and Wi-Fi setup
+
+### Settings page
+
+Open **http://flightradar.local** on a phone or computer on the same Wi-Fi:
+
+- **Location**: type an address (street and town). It's looked up on OpenStreetMap and the radar centres on it. You can also set the coordinates by hand, and the name shown in the header.
+- **Display**: mode (nearest / list / auto), number of flights in the list, radar radius, height limit for the big card, how long the last plane stays up, refresh time, units, screen style, runway numbers and screen orientation.
+- **Wi-Fi**: the saved networks, and a form to add the next one before you move the radar (a new router, a friend's house). The radar uses whichever saved network it can reach.
+- **Setup mode**: starts the setup hotspot on purpose (see below).
+
+Changes are saved to `settings.toml` (next to `config.toml`, not in git, so updates never overwrite them) and the screen redraws within a few seconds, without restarting the app. Delete `settings.toml` to go back to `config.toml`.
+
+### Setup hotspot
 
 **Setup hotspot.** If the radar can't join any saved Wi-Fi for about two minutes (a new home, a new router, or a radar you give to someone), it starts its own Wi-Fi network called **FlightRadar-XXXX**. The screen shows the network name, its password and a QR code:
 
@@ -90,11 +105,21 @@ Useful commands:
 
 The radar joins that network and starts. If the password was wrong, the setup screen comes back with a message. While the hotspot is on and no phone is connected, the radar checks every few minutes whether a saved network is back, so a router restart doesn't leave it stuck in setup mode.
 
+The address typed during setup is looked up as soon as the radar is online, and the screen then centres on it.
+
 To try it, use **Start setup mode** at the bottom of the settings page. If you don't join the hotspot, the radar goes back to your Wi-Fi after about 3 minutes.
 
-Logs: `journalctl -u flightradar-setup -f`. To turn it off: `sudo systemctl disable --now flightradar-setup`.
+Each radar has its own hotspot name (the last 4 characters come from its Wi-Fi chip) and its own password, made up on first start and saved in `hotspot_password`.
 
-To try the settings page on a computer without touching its Wi-Fi: `python -m flightradar.portal --fake-wifi --port 8080`, then open http://localhost:8080.
+To turn the hotspot and settings page off: `sudo systemctl disable --now flightradar-setup`. To try the settings page on a computer without touching its Wi-Fi: `python -m flightradar.portal --fake-wifi --port 8080`, then open http://localhost:8080.
+
+### Giving a radar to someone
+
+1. Set it up at home as usual (sections 3–5) and check that it works.
+2. Optional: on the settings page, add their Wi-Fi under **Wi-Fi** if you know it. It then connects by itself when they plug it in.
+3. Send it. When they plug it in, it doesn't find your Wi-Fi, so after about two minutes the screen shows the setup QR code. They scan it, choose their Wi-Fi, type their address, and the radar starts. The airports around them are found automatically.
+
+They don't need an account, an app or a computer. If they change their router later, the setup screen comes back by itself.
 
 ## 7. Configuration file
 
@@ -106,7 +131,7 @@ Everything the settings page doesn't cover lives in [`config.toml`](config.toml)
   - **`nearest_hold_seconds`** (default 120): after the last low plane has gone, its card stays up with a **"LAST HEARD · 1 MIN AGO"** tag, so you can check what just flew over. If another low plane comes along, it takes over the card straight away. When the time runs out with no new plane, the card switches to **"Scanning…"**.
 - **`frame`**: the screen style. `"boxes"` (default) puts the radar and the flights in two rounded boxes; `"none"` has no border or dividing line, `"thin"` adds a thin line round the edge, `"bold"` a black frame joined to the header. Also on the settings page.
 - **`units`**: `"aviation"` (feet and knots) or `"metric"` (metres and km/h). **`speed_units`** overrides just the speed: `"km/h"` or `"kt"`, so you can keep altitude in feet with speed in km/h (the default).
-- **`latitude` / `longitude`**: your home. In Google Maps, right-click your house and click the numbers to copy them.
+- **`latitude` / `longitude`**: your home. Easiest from the settings page (type the address). By hand: in Google Maps, right-click your house and click the numbers to copy them.
 - **`radius_km`**: how far around you to look. 15–30 km feels like "overhead"; 50+ km shows more traffic. Near an airport, 10–15 km keeps the radar from getting crowded.
 - **`min_altitude_ft`**: raise it to hide helicopters and light aircraft.
 - **`[overhead]`**: makes the screen match what you hear. The app checks flight data every 10 s and predicts when each plane will pass over you. About 30 s before one arrives (`lead_seconds`), it redraws the screen with an **"overhead ~30 s"** tag, a ring around the plane on the radar, and in `nearest` mode that plane featured. `radius_km` (default 1.5) sets how close its path must come to count as "overhead": raise it if you live beside a flight path, lower it if too many planes trigger. Each early redraw is logged, so `journalctl -u flightradar -f` shows how often it fires.
@@ -146,6 +171,12 @@ Open `preview.png` to see exactly what the e-ink screen would show.
 - **"Can't reach flight data"**: check the Pi's internet with `ping -c 3 api.airplanes.live`.
 - **No route or cities shown**: private, military and some cargo flights have no published route. That's normal.
 - **Faint ghost images**: normal for e-ink. The app does a full refresh each time and blanks the screen when stopped.
+- **http://flightradar.local doesn't open**: make sure the phone is on the same Wi-Fi as the radar (not mobile data). Some older Android phones don't understand `.local` addresses: use the radar's IP address instead (shown in your router's list of devices, or with `hostname -I` over ssh).
+- **A new option isn't on the settings page after an update**: restart it with `sudo systemctl restart flightradar-setup`.
+- **The setup page doesn't pop up after joining the hotspot**: open a browser and go to `http://10.42.0.1`. Some phones also ask to "stay connected" to a network without internet: say yes.
+- **The setup screen came back after tapping Connect**: the radar couldn't join that Wi-Fi, usually because of a wrong password; the screen shows a message. Join the hotspot again and retry. The Pi Zero 2 W only supports **2.4 GHz** Wi-Fi, so if the router has separate 2.4 GHz and 5 GHz networks, pick the 2.4 GHz one.
+- **The address wasn't found**: add the town and country, or set the coordinates by hand under **Set coordinates by hand** on the settings page.
+- **No airport on the radar**: the runway data downloads once on first start and needs internet; check `journalctl -u flightradar | grep -i runway`. Only airports with a runway end inside the radar circle are drawn; small airfields only if the runway is at least about 900 m long.
 
 ## How the code is organised
 
